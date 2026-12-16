@@ -48,14 +48,14 @@ const levels = [
 
 const ui = Object.fromEntries([
   "house", "placed-pieces", "target-hint", "drop-cursor", "feedback", "remove", "undo",
-  "reset", "round-status", "panel-title", "listen", "play-help", "filters", "clue-list",
+  "reset", "select-girl", "round-status", "panel-title", "listen", "play-help", "filters", "clue-list",
   "tray", "round-actions", "hint", "check", "speaking", "drag-ghost",
   "piece-tools", "selected-name", "size-readout", "smaller", "larger", "bring-front", "send-back", "pose",
 ].map(id => [id, document.getElementById(id)]));
 
 const savedHouseKey = "shkoala.gingerbread-house.v1";
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
-const asset = type => `assets/pieces/${type}.webp?v=2`;
+const asset = type => `assets/pieces/${type}.webp?v=3`;
 const pieceHeight = piece => piece.width * 1.5 / piece.ratio;
 const pointInside = (x, y, area) => x >= area[0] && y >= area[1] && x <= area[2] && y <= area[3];
 
@@ -71,6 +71,60 @@ function fitPoint(piece, point) {
     x: clamp(point.x, halfWidth + 2, 98 - halfWidth),
     y: clamp(point.y, pieceHeight(piece) + 4, 96),
   };
+}
+
+function pieceBounds(item) {
+  const shape = geometry(item);
+  const width = shape.width;
+  const height = pieceHeight(shape);
+  return { left: item.x - width / 2, right: item.x + width / 2, top: item.y - height, bottom: item.y, width, height };
+}
+
+function findSeat(point, pieces, includeFootprint = false) {
+  for (let index = pieces.length - 1; index >= 0; index--) {
+    const item = pieces[index];
+    const area = byId.get(item.type).seat;
+    if (!area) continue;
+    const box = pieceBounds(item);
+    const left = box.left + area[0] * box.width;
+    const right = box.left + area[2] * box.width;
+    const top = box.top + area[1] * box.height;
+    const bottom = box.top + area[3] * box.height;
+    if (pointInside(point.x, point.y, [left, top, right, includeFootprint ? box.bottom + 1.5 : bottom])) {
+      return { item, left, right, x: point.x, y: (top + bottom) / 2 };
+    }
+  }
+  return null;
+}
+
+function seatOffset(item) {
+  const shape = geometry(item);
+  return { x: shape.width * .05, y: pieceHeight(shape) * .26 };
+}
+
+function positionOnSeat(item, seat) {
+  const offset = seatOffset(item);
+  const padding = Math.min(geometry(item).width * .20, (seat.right - seat.left) / 2);
+  return { x: clamp(seat.x, seat.left + padding, seat.right - padding) - offset.x, y: seat.y + offset.y };
+}
+
+function seatUnderGirl(item, pieces) {
+  if (item.pose !== "sitting") return findSeat(item, pieces, true);
+  const offset = seatOffset(item);
+  return findSeat({ x: item.x + offset.x, y: item.y - offset.y }, pieces);
+}
+
+function standGirl(item, point) {
+  const standing = { ...item, pose: undefined };
+  return { ...standing, ...fitPoint(geometry(standing), point) };
+}
+
+function settleGirls(pieces, previous = []) {
+  return pieces.map(item => {
+    if (item.pose !== "sitting" || seatUnderGirl(item, pieces)) return item;
+    const formerSeat = seatUnderGirl(item, previous);
+    return standGirl(item, { x: item.x, y: formerSeat?.item.y ?? item.y });
+  });
 }
 
 function readHouse() {
@@ -90,7 +144,7 @@ function readHouse() {
       // Older houses used depth sorting rather than the order in the saved list.
       pieces.sort((a, b) => layerFor(byId.get(a.type), a.y) - layerFor(byId.get(b.type), b.y));
     }
-    return pieces;
+    return settleGirls(pieces);
   } catch {
     return [];
   }
@@ -182,6 +236,7 @@ function renderHouse() {
   const fixed = mode === "clues" ? currentLevel().fixed.map(item => makePlaced(item, true)) : [];
   ui["placed-pieces"].replaceChildren(...fixed, ...currentBoard().pieces.map(item => makePlaced(item)));
   ui.house.classList.toggle("has-selection", Boolean(selection));
+  ui["select-girl"].hidden = mode !== "build" || !build.pieces.some(piece => piece.type === "girl");
   ui.remove.hidden = !selection?.key || (mode === "clues" && solved());
   ui.undo.disabled = !currentBoard().history.length;
   ui.reset.disabled = !currentBoard().pieces.length;
@@ -292,7 +347,7 @@ function updatePieces(pieces, nextSelection = null) {
   const board = currentBoard();
   board.history.push(board.pieces);
   if (board.history.length > 40) board.history.shift();
-  board.pieces = pieces;
+  board.pieces = mode === "build" ? settleGirls(pieces, board.pieces) : pieces;
   if (mode === "build") rememberHouse();
   else challenge.results = null;
   setSelection(nextSelection);
@@ -316,50 +371,57 @@ function snapPlacement(item, point) {
   return point;
 }
 
-function chairNear(point) {
-  let seat = null;
-  let distance = Infinity;
-  for (const chair of build.pieces) {
-    if (chair.type !== "chair-gold" && chair.type !== "chair-rose") continue;
-    const shape = geometry(chair);
-    const y = chair.y - pieceHeight(shape) * .46;
-    const dx = Math.abs(point.x - chair.x);
-    if (dx > shape.width * .54 || point.y < y - 4.5 || point.y > chair.y + 1.5) continue;
-    const nextDistance = Math.hypot(dx, point.y - y);
-    if (nextDistance < distance) {
-      seat = { x: chair.x, y, floor: chair.y };
-      distance = nextDistance;
-    }
+function firstForegroundIndex(girl, pieces) {
+  const box = pieceBounds(girl);
+  return pieces.findIndex(item => {
+    if (byId.get(item.type).layer === "floor" || item.type === "window" || item.type === "girl") return false;
+    const other = pieceBounds(item);
+    return box.bottom < other.bottom - .65 && box.bottom > other.top && box.right > other.left && box.left < other.right;
+  });
+}
+
+function girlPlacement(item, point, pointer, nudge = false) {
+  const others = build.pieces.filter(piece => piece.key !== item.key);
+  const seat = nudge ? null : findSeat(pointer, others);
+  if (seat) {
+    const sitting = { ...item, pose: "sitting" };
+    const girl = { ...sitting, ...fitPoint(geometry(sitting), positionOnSeat(sitting, seat)) };
+    if (seatUnderGirl(girl, others)) return { girl, seat, others, foregroundIndex: -1 };
   }
-  return seat;
-}
-
-function positionOnSeat(item, seat) {
-  const shape = geometry(item);
-  return { x: seat.x - shape.width * .05, y: seat.y + pieceHeight(shape) * .26 };
-}
-
-function chairUnderGirl(item) {
-  if (item.pose !== "sitting") return chairNear(item);
-  const shape = geometry(item);
-  return chairNear({ x: item.x + shape.width * .05, y: item.y - pieceHeight(shape) * .26 });
+  let girl = standGirl(item, point);
+  let foregroundIndex = firstForegroundIndex(girl, others);
+  // Keep the requested depth when a floor snap would move her out from behind a piece.
+  if (foregroundIndex === -1 && !nudge) {
+    girl = standGirl(item, snapPlacement(girl, point));
+    foregroundIndex = firstForegroundIndex(girl, others);
+  }
+  return { girl, seat: null, others, foregroundIndex };
 }
 
 function place(item, point, { keepFocus = false, nudge = false, pointer = point } = {}) {
   const existing = currentBoard().pieces.find(piece => piece.key === item.key);
   const key = existing?.key ?? `piece-${++serial}`;
   const piece = { ...existing, type: item.type, key, size: existing?.size ?? defaultSize };
-  const seat = !nudge && mode === "build" && item.type === "girl" ? chairNear(pointer) ?? chairNear(point) : null;
-  if (seat) piece.pose = "sitting";
-  const landing = seat ? positionOnSeat(piece, seat) : nudge ? point : snapPlacement(piece, point);
-  Object.assign(piece, fitPoint(geometry(piece), landing));
   const pieces = currentBoard().pieces;
-  const next = existing && !seat
-    ? pieces.map(candidate => candidate.key === key ? piece : candidate)
-    : [...pieces.filter(candidate => candidate.key !== key), piece];
+  let message;
+  let next;
+  if (mode === "build" && piece.type === "girl") {
+    const { girl, seat, others, foregroundIndex } = girlPlacement(piece, point, pointer, nudge);
+    const foreground = others[foregroundIndex];
+    others.splice(foregroundIndex === -1 ? others.length : foregroundIndex, 0, girl);
+    next = others;
+    if (seat) {
+      const { id, name } = byId.get(seat.item.type);
+      message = `There is a gingerbread girl ${id === "armchair" ? "in" : "on"} the ${name}.`;
+    } else if (foreground) {
+      message = `There is a gingerbread girl behind the ${byId.get(foreground.type).name}.`;
+    }
+  } else {
+    Object.assign(piece, fitPoint(geometry(piece), nudge ? point : snapPlacement(piece, point)));
+    next = existing ? pieces.map(candidate => candidate.key === key ? piece : candidate) : [...pieces, piece];
+  }
   updatePieces(next, mode === "build" ? { type: piece.type, key } : null);
-  if (seat) announce("There is a gingerbread girl on the chair.");
-  else announce(`${existing ? "Moved" : "Placed"} ${byId.get(item.type).name}. ${pieceCount()}`);
+  announce(message ?? `${existing ? "Moved" : "Placed"} ${byId.get(item.type).name}. ${pieceCount()}`);
   if (keepFocus) ui["placed-pieces"].querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
 }
 
@@ -376,7 +438,7 @@ function resizePiece(item, delta, keepFocus = false) {
   const size = clamp(item.size + delta, minSize, maxSize);
   if (size === item.size) return;
   const resized = { ...item, size };
-  const seat = item.pose === "sitting" ? chairUnderGirl(item) : null;
+  const seat = item.pose === "sitting" ? seatUnderGirl(item, build.pieces) : null;
   const position = seat ? positionOnSeat(resized, seat) : item;
   editBuildPiece({ ...resized, ...fitPoint(geometry(resized), position) });
   announce(`${byId.get(item.type).name} size ${size}%.`);
@@ -393,12 +455,19 @@ function moveLayer(layer) {
 function changePose() {
   const item = selectedPiece();
   if (mode !== "build" || item?.type !== "girl") return;
-  const sitting = item.pose !== "sitting";
-  const posed = { ...item, pose: sitting ? "sitting" : undefined };
-  const seat = chairUnderGirl(item);
-  const position = seat ? (sitting ? positionOnSeat(posed, seat) : { x: seat.x, y: seat.floor }) : item;
-  editBuildPiece({ ...posed, ...fitPoint(geometry(posed), position) }, sitting ? "front" : undefined);
-  announce(sitting ? "The gingerbread girl is sitting." : "The gingerbread girl is standing.");
+  const seat = seatUnderGirl(item, build.pieces);
+  if (item.pose === "sitting") {
+    editBuildPiece(standGirl(item, { x: item.x, y: seat?.item.y ?? item.y }), "front");
+    announce("The gingerbread girl is standing.");
+    return;
+  }
+  if (!seat) {
+    announce("Move the gingerbread girl onto a seat to sit her down.");
+    return;
+  }
+  const sitting = { ...item, pose: "sitting" };
+  editBuildPiece({ ...sitting, ...fitPoint(geometry(sitting), positionOnSeat(sitting, seat)) }, "front");
+  announce("The gingerbread girl is sitting.");
 }
 
 function select(item, withKeyboard = false) {
@@ -449,13 +518,24 @@ function beginDrag(event, item, source) {
 }
 
 function drawGhost(event) {
-  const spec = geometry(drag.item);
   const rect = ui.house.getBoundingClientRect();
+  const pointer = onStage(event.clientX, event.clientY);
+  const point = { x: pointer.x + drag.offsetX, y: pointer.y + drag.offsetY };
+  let ghost = { ...drag.item, ...point };
+  if (mode === "build" && ghost.type === "girl") {
+    ghost = pointInside(pointer.x, pointer.y, [0, 0, 100, 100])
+      ? girlPlacement(ghost, point, pointer).girl
+      : { ...ghost, pose: undefined };
+  }
+  const spec = geometry(ghost);
+  const image = ui["drag-ghost"].firstElementChild;
+  const src = asset(spec.id);
+  if (image.getAttribute("src") !== src) image.src = src;
   const width = rect.width * spec.width / 100;
   Object.assign(ui["drag-ghost"].style, {
     width: `${width}px`, height: `${width / spec.ratio}px`,
-    left: `${event.clientX + rect.width * drag.offsetX / 100}px`,
-    top: `${event.clientY + rect.height * drag.offsetY / 100}px`,
+    left: `${rect.left + rect.width * ghost.x / 100}px`,
+    top: `${rect.top + rect.height * ghost.y / 100}px`,
   });
 }
 
@@ -466,7 +546,6 @@ function moveDrag(event) {
     drag.active = true;
     drag.source.classList.add("dragging");
     const image = new Image();
-    image.src = asset(geometry(drag.item).id);
     image.alt = "";
     ui["drag-ghost"].replaceChildren(image);
     ui["drag-ghost"].hidden = false;
@@ -659,6 +738,12 @@ window.addEventListener("pointercancel", event => {
 });
 
 ui.remove.addEventListener("click", () => removePiece(selection?.key));
+ui["select-girl"].addEventListener("click", () => {
+  const girls = build.pieces.filter(piece => piece.type === "girl");
+  const index = girls.findIndex(piece => piece.key === selection?.key);
+  const girl = girls[(index + 1) % girls.length];
+  if (girl && girl.key !== selection?.key) select({ type: girl.type, key: girl.key });
+});
 ui.smaller.addEventListener("click", () => resizePiece(selectedPiece(), -10));
 ui.larger.addEventListener("click", () => resizePiece(selectedPiece(), 10));
 ui["bring-front"].addEventListener("click", () => moveLayer("front"));
