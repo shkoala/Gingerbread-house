@@ -6,6 +6,7 @@ const groundFloor = 90.2;
 const defaultSize = 100;
 const minSize = 60;
 const maxSize = 160;
+const tabletop = { x: 29, y: 70.1, radiusX: 11.9, radiusY: 5.7 };
 const levels = [
   {
     title: "Tea time",
@@ -15,8 +16,8 @@ const levels = [
       { type: "window", x: 42, y: 76.2 },
     ],
     clues: [
-      { type: "mug", text: "There is a mug on the table.", areas: [[20, 67, 38, 73]], hint: [32, 70] },
-      { type: "plates", text: "There are two plates on the table.", areas: [[19, 67, 39, 73.8]], hint: [24, 70] },
+      { type: "mug", text: "There is a mug on the table.", surface: tabletop, hint: [32, 70] },
+      { type: "plates", text: "There are two plates on the table.", surface: tabletop, hint: [24, 70] },
       { type: "dog", text: "There is a dog under the table.", areas: [[23, 86, 35, 92]], hint: [29, groundFloor] },
     ],
   },
@@ -48,16 +49,26 @@ const levels = [
 
 const ui = Object.fromEntries([
   "house", "placed-pieces", "target-hint", "drop-cursor", "feedback", "remove", "undo",
-  "reset", "select-girl", "round-status", "panel-title", "listen", "play-help", "filters", "clue-list",
+  "reset", "round-status", "panel-title", "listen", "play-help", "filters", "clue-list",
   "tray", "round-actions", "hint", "check", "speaking", "drag-ghost",
   "piece-tools", "selected-name", "size-readout", "smaller", "larger", "bring-front", "send-back", "pose",
 ].map(id => [id, document.getElementById(id)]));
+const characterSelectors = document.querySelectorAll("[data-select-character]");
 
 const savedHouseKey = "shkoala.gingerbread-house.v1";
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
-const asset = type => `assets/pieces/${type}.webp?v=3`;
+const asset = type => `assets/pieces/${type}.webp?v=4`;
 const pieceHeight = piece => piece.width * 1.5 / piece.ratio;
 const pointInside = (x, y, area) => x >= area[0] && y >= area[1] && x <= area[2] && y <= area[3];
+const canSit = item => Boolean(byId.get(item?.type)?.sitting);
+
+function matchesCluePosition(clue, point) {
+  if (clue.surface) {
+    const { x, y, radiusX, radiusY } = clue.surface;
+    return Math.hypot((point.x - x) / radiusX, (point.y - y) / radiusY) <= 1;
+  }
+  return clue.areas.some(area => pointInside(point.x, point.y, area));
+}
 
 function geometry(item) {
   const piece = byId.get(item.type);
@@ -99,7 +110,8 @@ function findSeat(point, pieces, includeFootprint = false) {
 
 function seatOffset(item) {
   const shape = geometry(item);
-  return { x: shape.width * .05, y: pieceHeight(shape) * .26 };
+  const [x, y] = byId.get(item.type).sitting.anchor ?? [.55, .74];
+  return { x: shape.width * (x - .5), y: pieceHeight(shape) * (1 - y) };
 }
 
 function positionOnSeat(item, seat) {
@@ -108,22 +120,22 @@ function positionOnSeat(item, seat) {
   return { x: clamp(seat.x, seat.left + padding, seat.right - padding) - offset.x, y: seat.y + offset.y };
 }
 
-function seatUnderGirl(item, pieces) {
+function seatUnderCharacter(item, pieces) {
   if (item.pose !== "sitting") return findSeat(item, pieces, true);
   const offset = seatOffset(item);
   return findSeat({ x: item.x + offset.x, y: item.y - offset.y }, pieces);
 }
 
-function standGirl(item, point) {
+function standCharacter(item, point) {
   const standing = { ...item, pose: undefined };
   return { ...standing, ...fitPoint(geometry(standing), point) };
 }
 
-function settleGirls(pieces, previous = []) {
+function settleCharacters(pieces, previous = []) {
   return pieces.map(item => {
-    if (item.pose !== "sitting" || seatUnderGirl(item, pieces)) return item;
-    const formerSeat = seatUnderGirl(item, previous);
-    return standGirl(item, { x: item.x, y: formerSeat?.item.y ?? item.y });
+    if (item.pose !== "sitting" || seatUnderCharacter(item, pieces)) return item;
+    const formerSeat = seatUnderCharacter(item, previous);
+    return standCharacter(item, { x: item.x, y: formerSeat?.item.y ?? item.y });
   });
 }
 
@@ -136,7 +148,7 @@ function readHouse() {
         const size = Number.isFinite(item.size) ? clamp(item.size, minSize, maxSize) : defaultSize;
         const piece = {
           key: `saved-${index}`, type: item.type, size,
-          pose: item.type === "girl" && item.pose === "sitting" ? "sitting" : undefined,
+          pose: canSit(item) && item.pose === "sitting" ? "sitting" : undefined,
         };
         return { ...piece, ...fitPoint(geometry(piece), item) };
       });
@@ -144,7 +156,7 @@ function readHouse() {
       // Older houses used depth sorting rather than the order in the saved list.
       pieces.sort((a, b) => layerFor(byId.get(a.type), a.y) - layerFor(byId.get(b.type), b.y));
     }
-    return settleGirls(pieces);
+    return settleCharacters(pieces);
   } catch {
     return [];
   }
@@ -236,7 +248,9 @@ function renderHouse() {
   const fixed = mode === "clues" ? currentLevel().fixed.map(item => makePlaced(item, true)) : [];
   ui["placed-pieces"].replaceChildren(...fixed, ...currentBoard().pieces.map(item => makePlaced(item)));
   ui.house.classList.toggle("has-selection", Boolean(selection));
-  ui["select-girl"].hidden = mode !== "build" || !build.pieces.some(piece => piece.type === "girl");
+  for (const button of characterSelectors) {
+    button.hidden = mode !== "build" || !build.pieces.some(piece => piece.type === button.dataset.selectCharacter);
+  }
   ui.remove.hidden = !selection?.key || (mode === "clues" && solved());
   ui.undo.disabled = !currentBoard().history.length;
   ui.reset.disabled = !currentBoard().pieces.length;
@@ -327,7 +341,7 @@ function renderPieceTools() {
   ui.larger.disabled = piece.size >= maxSize;
   ui["bring-front"].disabled = build.pieces.at(-1)?.key === piece.key;
   ui["send-back"].disabled = build.pieces[0]?.key === piece.key;
-  ui.pose.hidden = piece.type !== "girl";
+  ui.pose.hidden = !canSit(piece);
   ui.pose.textContent = piece.pose === "sitting" ? "Stand" : "Sit";
 }
 
@@ -347,7 +361,7 @@ function updatePieces(pieces, nextSelection = null) {
   const board = currentBoard();
   board.history.push(board.pieces);
   if (board.history.length > 40) board.history.shift();
-  board.pieces = mode === "build" ? settleGirls(pieces, board.pieces) : pieces;
+  board.pieces = mode === "build" ? settleCharacters(pieces, board.pieces) : pieces;
   if (mode === "build") rememberHouse();
   else challenge.results = null;
   setSelection(nextSelection);
@@ -355,10 +369,13 @@ function updatePieces(pieces, nextSelection = null) {
   render();
 }
 
-function snapPlacement(item, point) {
+function snapPlacement(item, point, pointer = point) {
   if (mode === "clues") {
     const clue = currentLevel().clues.find(candidate => candidate.type === item.type);
-    if (clue?.areas.some(area => pointInside(point.x, point.y, area))) {
+    if (clue?.surface) {
+      if (matchesCluePosition(clue, point)) return point;
+      if (matchesCluePosition(clue, pointer)) return pointer;
+    } else if (clue && matchesCluePosition(clue, point)) {
       return { x: point.x, y: clue.hint[1] };
     }
   } else {
@@ -371,57 +388,58 @@ function snapPlacement(item, point) {
   return point;
 }
 
-function firstForegroundIndex(girl, pieces) {
-  const box = pieceBounds(girl);
+function firstForegroundIndex(character, pieces) {
+  const box = pieceBounds(character);
   return pieces.findIndex(item => {
-    if (byId.get(item.type).layer === "floor" || item.type === "window" || item.type === "girl") return false;
+    if (byId.get(item.type).layer === "floor" || item.type === "window" || canSit(item)) return false;
     const other = pieceBounds(item);
     return box.bottom < other.bottom - .65 && box.bottom > other.top && box.right > other.left && box.left < other.right;
   });
 }
 
-function girlPlacement(item, point, pointer, nudge = false) {
+function characterPlacement(item, point, pointer, nudge = false) {
   const others = build.pieces.filter(piece => piece.key !== item.key);
   const seat = nudge ? null : findSeat(pointer, others);
   if (seat) {
     const sitting = { ...item, pose: "sitting" };
-    const girl = { ...sitting, ...fitPoint(geometry(sitting), positionOnSeat(sitting, seat)) };
-    if (seatUnderGirl(girl, others)) return { girl, seat, others, foregroundIndex: -1 };
+    const character = { ...sitting, ...fitPoint(geometry(sitting), positionOnSeat(sitting, seat)) };
+    if (seatUnderCharacter(character, others)) return { character, seat, others, foregroundIndex: -1 };
   }
-  let girl = standGirl(item, point);
-  let foregroundIndex = firstForegroundIndex(girl, others);
-  // Keep the requested depth when a floor snap would move her out from behind a piece.
+  let character = standCharacter(item, point);
+  let foregroundIndex = firstForegroundIndex(character, others);
+  // Keep the requested depth when a floor snap would move the character out from behind a piece.
   if (foregroundIndex === -1 && !nudge) {
-    girl = standGirl(item, snapPlacement(girl, point));
-    foregroundIndex = firstForegroundIndex(girl, others);
+    character = standCharacter(item, snapPlacement(character, point));
+    foregroundIndex = firstForegroundIndex(character, others);
   }
-  return { girl, seat: null, others, foregroundIndex };
+  return { character, seat: null, others, foregroundIndex };
 }
 
 function place(item, point, { keepFocus = false, nudge = false, pointer = point } = {}) {
   const existing = currentBoard().pieces.find(piece => piece.key === item.key);
   const key = existing?.key ?? `piece-${++serial}`;
   const piece = { ...existing, type: item.type, key, size: existing?.size ?? defaultSize };
+  const name = byId.get(item.type).name;
   const pieces = currentBoard().pieces;
   let message;
   let next;
-  if (mode === "build" && piece.type === "girl") {
-    const { girl, seat, others, foregroundIndex } = girlPlacement(piece, point, pointer, nudge);
+  if (mode === "build" && canSit(piece)) {
+    const { character, seat, others, foregroundIndex } = characterPlacement(piece, point, pointer, nudge);
     const foreground = others[foregroundIndex];
-    others.splice(foregroundIndex === -1 ? others.length : foregroundIndex, 0, girl);
+    others.splice(foregroundIndex === -1 ? others.length : foregroundIndex, 0, character);
     next = others;
     if (seat) {
-      const { id, name } = byId.get(seat.item.type);
-      message = `There is a gingerbread girl ${id === "armchair" ? "in" : "on"} the ${name}.`;
+      const { id, name: seatName } = byId.get(seat.item.type);
+      message = `There is a ${name} ${id === "armchair" ? "in" : "on"} the ${seatName}.`;
     } else if (foreground) {
-      message = `There is a gingerbread girl behind the ${byId.get(foreground.type).name}.`;
+      message = `There is a ${name} behind the ${byId.get(foreground.type).name}.`;
     }
   } else {
-    Object.assign(piece, fitPoint(geometry(piece), nudge ? point : snapPlacement(piece, point)));
+    Object.assign(piece, fitPoint(geometry(piece), nudge ? point : snapPlacement(piece, point, pointer)));
     next = existing ? pieces.map(candidate => candidate.key === key ? piece : candidate) : [...pieces, piece];
   }
   updatePieces(next, mode === "build" ? { type: piece.type, key } : null);
-  announce(message ?? `${existing ? "Moved" : "Placed"} ${byId.get(item.type).name}. ${pieceCount()}`);
+  announce(message ?? `${existing ? "Moved" : "Placed"} ${name}. ${pieceCount()}`);
   if (keepFocus) ui["placed-pieces"].querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
 }
 
@@ -438,7 +456,7 @@ function resizePiece(item, delta, keepFocus = false) {
   const size = clamp(item.size + delta, minSize, maxSize);
   if (size === item.size) return;
   const resized = { ...item, size };
-  const seat = item.pose === "sitting" ? seatUnderGirl(item, build.pieces) : null;
+  const seat = item.pose === "sitting" ? seatUnderCharacter(item, build.pieces) : null;
   const position = seat ? positionOnSeat(resized, seat) : item;
   editBuildPiece({ ...resized, ...fitPoint(geometry(resized), position) });
   announce(`${byId.get(item.type).name} size ${size}%.`);
@@ -454,20 +472,21 @@ function moveLayer(layer) {
 
 function changePose() {
   const item = selectedPiece();
-  if (mode !== "build" || item?.type !== "girl") return;
-  const seat = seatUnderGirl(item, build.pieces);
+  if (mode !== "build" || !canSit(item)) return;
+  const name = byId.get(item.type).name;
+  const seat = seatUnderCharacter(item, build.pieces);
   if (item.pose === "sitting") {
-    editBuildPiece(standGirl(item, { x: item.x, y: seat?.item.y ?? item.y }), "front");
-    announce("The gingerbread girl is standing.");
+    editBuildPiece(standCharacter(item, { x: item.x, y: seat?.item.y ?? item.y }), "front");
+    announce(`The ${name} is standing.`);
     return;
   }
   if (!seat) {
-    announce("Move the gingerbread girl onto a seat to sit her down.");
+    announce(`Move the ${name} onto a seat.`);
     return;
   }
   const sitting = { ...item, pose: "sitting" };
   editBuildPiece({ ...sitting, ...fitPoint(geometry(sitting), positionOnSeat(sitting, seat)) }, "front");
-  announce("The gingerbread girl is sitting.");
+  announce(`The ${name} is sitting.`);
 }
 
 function select(item, withKeyboard = false) {
@@ -522,9 +541,9 @@ function drawGhost(event) {
   const pointer = onStage(event.clientX, event.clientY);
   const point = { x: pointer.x + drag.offsetX, y: pointer.y + drag.offsetY };
   let ghost = { ...drag.item, ...point };
-  if (mode === "build" && ghost.type === "girl") {
+  if (mode === "build" && canSit(ghost)) {
     ghost = pointInside(pointer.x, pointer.y, [0, 0, 100, 100])
-      ? girlPlacement(ghost, point, pointer).girl
+      ? characterPlacement(ghost, point, pointer).character
       : { ...ghost, pose: undefined };
   }
   const spec = geometry(ghost);
@@ -625,7 +644,7 @@ function removePiece(key) {
 function statusOf(clue) {
   const piece = challenge.pieces.find(item => item.type === clue.type);
   if (!piece) return "missing";
-  return clue.areas.some(area => pointInside(piece.x, piece.y, area)) ? "correct" : "retry";
+  return matchesCluePosition(clue, piece) ? "correct" : "retry";
 }
 
 function checkClues() {
@@ -738,12 +757,14 @@ window.addEventListener("pointercancel", event => {
 });
 
 ui.remove.addEventListener("click", () => removePiece(selection?.key));
-ui["select-girl"].addEventListener("click", () => {
-  const girls = build.pieces.filter(piece => piece.type === "girl");
-  const index = girls.findIndex(piece => piece.key === selection?.key);
-  const girl = girls[(index + 1) % girls.length];
-  if (girl && girl.key !== selection?.key) select({ type: girl.type, key: girl.key });
-});
+for (const button of characterSelectors) {
+  button.addEventListener("click", () => {
+    const pieces = build.pieces.filter(piece => piece.type === button.dataset.selectCharacter);
+    const index = pieces.findIndex(piece => piece.key === selection?.key);
+    const character = pieces[(index + 1) % pieces.length];
+    if (character && character.key !== selection?.key) select({ type: character.type, key: character.key });
+  });
+}
 ui.smaller.addEventListener("click", () => resizePiece(selectedPiece(), -10));
 ui.larger.addEventListener("click", () => resizePiece(selectedPiece(), 10));
 ui["bring-front"].addEventListener("click", () => moveLayer("front"));

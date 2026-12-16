@@ -27,5 +27,6 @@ const PIECES = [
   {"id": "logs", "name": "logs", "category": "little", "width": 6.3, "layer": "small", "ratio": 1.558},
   {"id": "bone", "name": "bone", "category": "little", "width": 5.3, "layer": "small", "ratio": 1.6622},
   {"id": "dog", "name": "dog", "category": "little", "width": 8.8, "layer": "small", "ratio": 1.0},
-  {"id": "girl", "name": "gingerbread girl", "category": "little", "width": 9.9, "layer": "standing", "ratio": 0.5783, "sitting": {"id": "girl-seated", "width": 9.05, "ratio": 0.5595}}
+  {"id": "girl", "name": "gingerbread girl", "category": "little", "width": 9.9, "layer": "standing", "ratio": 0.5783, "sitting": {"id": "girl-seated", "width": 9.05, "ratio": 0.5595}},
+  {"id": "boy", "name": "gingerbread boy", "category": "little", "width": 10.52, "layer": "standing", "ratio": 0.6143, "sitting": {"id": "boy-seated", "width": 8.86, "ratio": 0.5476, "anchor": [0.5, 0.72]}}
 ];

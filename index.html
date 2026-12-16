@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#e9f4ed">
   <title>Gingerbread House · ШКОАЛА</title>
   <link rel="icon" type="image/webp" href="assets/pieces/house-icon.webp">
-  <link rel="stylesheet" href="style.css?v=3">
-  <script defer src="pieces.js?v=3"></script>
-  <script defer src="game.js?v=3"></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script defer src="pieces.js?v=4"></script>
+  <script defer src="game.js?v=4"></script>
 </head>
 <body>
   <header class="masthead">
@@ -40,7 +40,8 @@
       <div class="house-tools">
         <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
         <div class="tool-buttons">
-          <button type="button" id="select-girl" class="quiet-button" hidden>Select girl</button>
+          <button type="button" id="select-girl" class="quiet-button" data-select-character="girl" hidden>Select girl</button>
+          <button type="button" id="select-boy" class="quiet-button" data-select-character="boy" hidden>Select boy</button>
           <button type="button" id="remove" class="quiet-button" hidden>Remove</button>
           <button type="button" id="undo" class="quiet-button" disabled>Undo</button>
           <button type="button" id="reset" class="quiet-button">Clear</button>
