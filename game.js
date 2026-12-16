@@ -1,30 +1,35 @@
 "use strict";
 
 const byId = new Map(PIECES.map(piece => [piece.id, piece]));
+const upperFloor = 52.3;
+const groundFloor = 90.2;
+const defaultSize = 100;
+const minSize = 60;
+const maxSize = 160;
 const levels = [
   {
     title: "Tea time",
     fixed: [
-      { type: "table", x: 29, y: 90.2 },
-      { type: "chair-gold", x: 13.9, y: 89 },
+      { type: "table", x: 29, y: groundFloor },
+      { type: "chair-gold", x: 13.9, y: groundFloor },
       { type: "window", x: 42, y: 76.2 },
     ],
     clues: [
-      { type: "mug", text: "Put the mug on the table.", areas: [[20, 67, 38, 73]], hint: [32, 69.7] },
-      { type: "plates", text: "Put the plates on the table.", areas: [[19, 67, 39, 73.8]], hint: [24, 70] },
-      { type: "dog", text: "Put the dog under the table.", areas: [[23, 86, 35, 92]], hint: [29, 90.4] },
+      { type: "mug", text: "There is a mug on the table.", areas: [[20, 67, 38, 73]], hint: [32, 70] },
+      { type: "plates", text: "There are two plates on the table.", areas: [[19, 67, 39, 73.8]], hint: [24, 70] },
+      { type: "dog", text: "There is a dog under the table.", areas: [[23, 86, 35, 92]], hint: [29, groundFloor] },
     ],
   },
   {
     title: "Upstairs",
     fixed: [
-      { type: "bed", x: 31, y: 52.3 },
+      { type: "bed", x: 31, y: upperFloor },
       { type: "window", x: 63, y: 43.5 },
-      { type: "stairs", x: 54, y: 90.1 },
+      { type: "stairs", x: 50, y: groundFloor },
     ],
     clues: [
-      { type: "teddy", text: "Put the teddy bear on the bed.", areas: [[23, 37, 37, 47.6]], hint: [30, 43.5] },
-      { type: "blocks", text: "Put the blocks next to the bed.", areas: [[12.8, 48, 19.8, 54], [42.5, 48, 54, 54]], hint: [46.5, 51.8] },
+      { type: "teddy", text: "There is a teddy bear on the bed.", areas: [[23, 39, 39, 47.6]], hint: [31, 43.7] },
+      { type: "blocks", text: "There are three blocks next to the bed.", areas: [[12.8, 48, 19.8, 54], [42.5, 48, 54, 54]], hint: [46.5, upperFloor] },
     ],
   },
   {
@@ -34,9 +39,9 @@ const levels = [
       { type: "fireplace", x: 83.1, y: 89.8 },
     ],
     clues: [
-      { type: "logs", text: "Put the logs in the fireplace.", areas: [[80.5, 84.4, 85.7, 89.2]], hint: [83.1, 87.5] },
-      { type: "rug", text: "Put the rug in front of the couch.", areas: [[55.6, 89.2, 73.4, 93]], hint: [64.5, 91.2] },
-      { type: "lamp", text: "Put the lamp behind the couch.", areas: [[57.7, 81, 70.7, 85.7]], hint: [65, 84] },
+      { type: "logs", text: "There are some logs in the fireplace.", areas: [[80.5, 84.4, 85.7, 89.2]], hint: [83.1, 87.5] },
+      { type: "rug", text: "There is a rug in front of the couch.", areas: [[55.6, 89.2, 73.4, 93]], hint: [64.5, 90.4] },
+      { type: "lamp", text: "There is a lamp behind the couch.", areas: [[57.7, 81, 70.7, 85.7]], hint: [65, 84] },
     ],
   },
 ];
@@ -45,13 +50,20 @@ const ui = Object.fromEntries([
   "house", "placed-pieces", "target-hint", "drop-cursor", "feedback", "remove", "undo",
   "reset", "round-status", "panel-title", "listen", "play-help", "filters", "clue-list",
   "tray", "round-actions", "hint", "check", "speaking", "drag-ghost",
+  "piece-tools", "selected-name", "size-readout", "smaller", "larger", "bring-front", "send-back", "pose",
 ].map(id => [id, document.getElementById(id)]));
 
 const savedHouseKey = "shkoala.gingerbread-house.v1";
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
-const asset = type => `assets/pieces/${type}.webp`;
+const asset = type => `assets/pieces/${type}.webp?v=2`;
 const pieceHeight = piece => piece.width * 1.5 / piece.ratio;
 const pointInside = (x, y, area) => x >= area[0] && y >= area[1] && x <= area[2] && y <= area[3];
+
+function geometry(item) {
+  const piece = byId.get(item.type);
+  const art = item.pose === "sitting" && piece.sitting ? piece.sitting : piece;
+  return { id: art.id, ratio: art.ratio, width: art.width * (item.size ?? defaultSize) / defaultSize };
+}
 
 function fitPoint(piece, point) {
   const halfWidth = piece.width / 2;
@@ -65,8 +77,20 @@ function readHouse() {
   try {
     const saved = JSON.parse(localStorage.getItem(savedHouseKey) ?? "[]");
     if (!Array.isArray(saved)) return [];
-    return saved.filter(item => item && byId.has(item.type) && Number.isFinite(item.x) && Number.isFinite(item.y))
-      .map((item, index) => ({ key: `saved-${index}`, type: item.type, ...fitPoint(byId.get(item.type), item) }));
+    const pieces = saved.filter(item => item && byId.has(item.type) && Number.isFinite(item.x) && Number.isFinite(item.y))
+      .map((item, index) => {
+        const size = Number.isFinite(item.size) ? clamp(item.size, minSize, maxSize) : defaultSize;
+        const piece = {
+          key: `saved-${index}`, type: item.type, size,
+          pose: item.type === "girl" && item.pose === "sitting" ? "sitting" : undefined,
+        };
+        return { ...piece, ...fitPoint(geometry(piece), item) };
+      });
+    if (!saved.some(item => Number.isFinite(item?.size))) {
+      // Older houses used depth sorting rather than the order in the saved list.
+      pieces.sort((a, b) => layerFor(byId.get(a.type), a.y) - layerFor(byId.get(b.type), b.y));
+    }
+    return pieces;
   } catch {
     return [];
   }
@@ -87,10 +111,12 @@ let ignorePointerClickUntil = 0;
 const currentLevel = () => levels[round];
 const currentBoard = () => mode === "build" ? build : challenge;
 const solved = () => challenge.results?.every(result => result === "correct") ?? false;
+const selectedPiece = () => currentBoard().pieces.find(piece => piece.key === selection?.key);
 
 function rememberHouse() {
   try {
-    localStorage.setItem(savedHouseKey, JSON.stringify(build.pieces.map(({ type, x, y }) => ({ type, x, y }))));
+    localStorage.setItem(savedHouseKey, JSON.stringify(build.pieces.map(({ type, x, y, size, pose }) =>
+      ({ type, x, y, size, pose }))));
   } catch {
     // The game is still playable when browser storage is disabled.
   }
@@ -125,6 +151,7 @@ function layerFor(piece, y) {
 
 function makePlaced(item, fixed = false) {
   const piece = byId.get(item.type);
+  const shape = geometry(item);
   const element = document.createElement(fixed ? "div" : "button");
   element.className = fixed ? "placed fixed" : "placed";
   element.dataset.type = item.type;
@@ -133,18 +160,18 @@ function makePlaced(item, fixed = false) {
   } else {
     element.type = "button";
     element.dataset.key = item.key;
-    element.setAttribute("aria-label", `Move ${piece.name}`);
+    element.setAttribute("aria-label", `Move ${piece.name}${item.pose === "sitting" ? ", sitting" : ""}`);
     element.setAttribute("aria-pressed", String(selection?.key === item.key));
     element.classList.toggle("selected", selection?.key === item.key);
     element.disabled = mode === "clues" && solved();
   }
   element.style.setProperty("--x", `${item.x}%`);
   element.style.setProperty("--y", `${item.y}%`);
-  element.style.setProperty("--width", `${piece.width}%`);
-  element.style.setProperty("--ratio", piece.ratio);
-  element.style.zIndex = layerFor(piece, item.y);
+  element.style.setProperty("--width", `${shape.width}%`);
+  element.style.setProperty("--ratio", shape.ratio);
+  element.style.zIndex = mode === "build" ? 10 : layerFor(piece, item.y);
   const image = new Image();
-  image.src = asset(item.type);
+  image.src = asset(shape.id);
   image.alt = "";
   image.draggable = false;
   element.append(image);
@@ -184,6 +211,7 @@ function renderTray() {
     ? currentLevel().clues.map(clue => byId.get(clue.type))
     : PIECES.filter(piece => filter === "all" || piece.category === filter);
   const laidTypes = new Set(currentBoard().pieces.map(piece => piece.type));
+  const scroll = ui.tray.scrollTop;
 
   ui.tray.replaceChildren(...visible.map(piece => {
     const button = document.createElement("button");
@@ -205,6 +233,7 @@ function renderTray() {
     button.append(image, label);
     return button;
   }));
+  ui.tray.scrollTop = scroll;
 }
 
 function renderPanel() {
@@ -213,8 +242,8 @@ function renderPanel() {
   ui["round-status"].hidden = !playingClues;
   ui["round-status"].textContent = `Room ${round + 1} of ${levels.length}`;
   ui["play-help"].textContent = playingClues
-    ? "Read the clues. Put the pieces in the house, then check."
-    : "Drag a piece into the house, or tap a piece and then tap a spot.";
+    ? "Read the description. Build the room and check."
+    : "Drag a piece into the house, or tap a piece and a spot. Tap a placed piece to edit it.";
   ui.listen.hidden = !playingClues || !("speechSynthesis" in window);
   ui.filters.hidden = playingClues;
   ui.speaking.hidden = playingClues;
@@ -233,6 +262,20 @@ function renderPanel() {
   renderTray();
 }
 
+function renderPieceTools() {
+  const piece = mode === "build" ? selectedPiece() : null;
+  ui["piece-tools"].hidden = !piece;
+  if (!piece) return;
+  ui["selected-name"].textContent = byId.get(piece.type).name;
+  ui["size-readout"].textContent = `${piece.size}%`;
+  ui.smaller.disabled = piece.size <= minSize;
+  ui.larger.disabled = piece.size >= maxSize;
+  ui["bring-front"].disabled = build.pieces.at(-1)?.key === piece.key;
+  ui["send-back"].disabled = build.pieces[0]?.key === piece.key;
+  ui.pose.hidden = piece.type !== "girl";
+  ui.pose.textContent = piece.pose === "sitting" ? "Stand" : "Sit";
+}
+
 function render() {
   for (const button of document.querySelectorAll("[data-mode]")) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
@@ -242,28 +285,120 @@ function render() {
   }
   renderHouse();
   renderPanel();
+  renderPieceTools();
 }
 
-function updatePieces(pieces) {
+function updatePieces(pieces, nextSelection = null) {
   const board = currentBoard();
   board.history.push(board.pieces);
   if (board.history.length > 40) board.history.shift();
   board.pieces = pieces;
   if (mode === "build") rememberHouse();
   else challenge.results = null;
-  setSelection(null);
+  setSelection(nextSelection);
   shownHint = null;
   render();
 }
 
-function place(item, point, keepFocus = false) {
-  const type = byId.get(item.type);
+function snapPlacement(item, point) {
+  if (mode === "clues") {
+    const clue = currentLevel().clues.find(candidate => candidate.type === item.type);
+    if (clue?.areas.some(area => pointInside(point.x, point.y, area))) {
+      return { x: point.x, y: clue.hint[1] };
+    }
+  } else {
+    const layer = byId.get(item.type).layer;
+    if (layer === "standing" || layer === "floor" || item.type === "door") {
+      const floor = [upperFloor, groundFloor].find(y => Math.abs(point.y - y) <= 3.2);
+      if (floor !== undefined) return { x: point.x, y: floor };
+    }
+  }
+  return point;
+}
+
+function chairNear(point) {
+  let seat = null;
+  let distance = Infinity;
+  for (const chair of build.pieces) {
+    if (chair.type !== "chair-gold" && chair.type !== "chair-rose") continue;
+    const shape = geometry(chair);
+    const y = chair.y - pieceHeight(shape) * .46;
+    const dx = Math.abs(point.x - chair.x);
+    if (dx > shape.width * .54 || point.y < y - 4.5 || point.y > chair.y + 1.5) continue;
+    const nextDistance = Math.hypot(dx, point.y - y);
+    if (nextDistance < distance) {
+      seat = { x: chair.x, y, floor: chair.y };
+      distance = nextDistance;
+    }
+  }
+  return seat;
+}
+
+function positionOnSeat(item, seat) {
+  const shape = geometry(item);
+  return { x: seat.x - shape.width * .05, y: seat.y + pieceHeight(shape) * .26 };
+}
+
+function chairUnderGirl(item) {
+  if (item.pose !== "sitting") return chairNear(item);
+  const shape = geometry(item);
+  return chairNear({ x: item.x + shape.width * .05, y: item.y - pieceHeight(shape) * .26 });
+}
+
+function place(item, point, { keepFocus = false, nudge = false, pointer = point } = {}) {
   const existing = currentBoard().pieces.find(piece => piece.key === item.key);
   const key = existing?.key ?? `piece-${++serial}`;
-  const piece = { type: item.type, key, ...fitPoint(type, point) };
-  updatePieces([...currentBoard().pieces.filter(candidate => candidate.key !== key), piece]);
-  announce(`${existing ? "Moved" : "Placed"} ${type.name}. ${pieceCount()}`);
+  const piece = { ...existing, type: item.type, key, size: existing?.size ?? defaultSize };
+  const seat = !nudge && mode === "build" && item.type === "girl" ? chairNear(pointer) ?? chairNear(point) : null;
+  if (seat) piece.pose = "sitting";
+  const landing = seat ? positionOnSeat(piece, seat) : nudge ? point : snapPlacement(piece, point);
+  Object.assign(piece, fitPoint(geometry(piece), landing));
+  const pieces = currentBoard().pieces;
+  const next = existing && !seat
+    ? pieces.map(candidate => candidate.key === key ? piece : candidate)
+    : [...pieces.filter(candidate => candidate.key !== key), piece];
+  updatePieces(next, mode === "build" ? { type: piece.type, key } : null);
+  if (seat) announce("There is a gingerbread girl on the chair.");
+  else announce(`${existing ? "Moved" : "Placed"} ${byId.get(item.type).name}. ${pieceCount()}`);
   if (keepFocus) ui["placed-pieces"].querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
+}
+
+function editBuildPiece(item, layer) {
+  const others = build.pieces.filter(piece => piece.key !== item.key);
+  const next = layer === "front" ? [...others, item]
+    : layer === "back" ? [item, ...others]
+    : build.pieces.map(piece => piece.key === item.key ? item : piece);
+  updatePieces(next, { type: item.type, key: item.key });
+}
+
+function resizePiece(item, delta, keepFocus = false) {
+  if (mode !== "build" || !item) return;
+  const size = clamp(item.size + delta, minSize, maxSize);
+  if (size === item.size) return;
+  const resized = { ...item, size };
+  const seat = item.pose === "sitting" ? chairUnderGirl(item) : null;
+  const position = seat ? positionOnSeat(resized, seat) : item;
+  editBuildPiece({ ...resized, ...fitPoint(geometry(resized), position) });
+  announce(`${byId.get(item.type).name} size ${size}%.`);
+  if (keepFocus) ui["placed-pieces"].querySelector(`[data-key="${item.key}"]`)?.focus({ preventScroll: true });
+}
+
+function moveLayer(layer) {
+  const item = selectedPiece();
+  if (mode !== "build" || !item) return;
+  editBuildPiece(item, layer);
+  announce(`Moved the ${byId.get(item.type).name} to the ${layer}.`);
+}
+
+function changePose() {
+  const item = selectedPiece();
+  if (mode !== "build" || item?.type !== "girl") return;
+  const sitting = item.pose !== "sitting";
+  const posed = { ...item, pose: sitting ? "sitting" : undefined };
+  const seat = chairUnderGirl(item);
+  const position = seat ? (sitting ? positionOnSeat(posed, seat) : { x: seat.x, y: seat.floor }) : item;
+  editBuildPiece({ ...posed, ...fitPoint(geometry(posed), position) }, sitting ? "front" : undefined);
+  announce(sitting ? "The gingerbread girl is sitting." : "The gingerbread girl is standing.");
 }
 
 function select(item, withKeyboard = false) {
@@ -276,7 +411,7 @@ function select(item, withKeyboard = false) {
   setSelection(item);
   render();
   const piece = byId.get(item.type);
-  announce(`Choose a spot for the ${piece.name}.`);
+  announce(item.key && mode === "build" ? `Selected the ${piece.name}.` : `Choose a spot for the ${piece.name}.`);
   if (withKeyboard) ui.house.focus({ preventScroll: true });
   else if (window.innerWidth <= 750) {
     const box = ui.house.getBoundingClientRect();
@@ -289,6 +424,7 @@ function trayChoice(type) {
   return {
     type,
     key: mode === "clues" ? currentBoard().pieces.find(piece => piece.type === type)?.key : undefined,
+    fromTray: true,
   };
 }
 
@@ -305,7 +441,7 @@ function beginDrag(event, item, source) {
   const piece = currentBoard().pieces.find(candidate => candidate.key === item.key);
   const start = onStage(event.clientX, event.clientY);
   drag = {
-    item, source, pointer: event.pointerId, startX: event.clientX, startY: event.clientY, active: false,
+    item: piece ?? item, source, pointer: event.pointerId, startX: event.clientX, startY: event.clientY, active: false,
     offsetX: piece && source.classList.contains("placed") ? piece.x - start.x : 0,
     offsetY: piece && source.classList.contains("placed") ? piece.y - start.y : 2,
   };
@@ -313,7 +449,7 @@ function beginDrag(event, item, source) {
 }
 
 function drawGhost(event) {
-  const spec = byId.get(drag.item.type);
+  const spec = geometry(drag.item);
   const rect = ui.house.getBoundingClientRect();
   const width = rect.width * spec.width / 100;
   Object.assign(ui["drag-ghost"].style, {
@@ -330,7 +466,7 @@ function moveDrag(event) {
     drag.active = true;
     drag.source.classList.add("dragging");
     const image = new Image();
-    image.src = asset(drag.item.type);
+    image.src = asset(geometry(drag.item).id);
     image.alt = "";
     ui["drag-ghost"].replaceChildren(image);
     ui["drag-ghost"].hidden = false;
@@ -354,7 +490,7 @@ function finishDrag(event) {
   ignorePointerClickUntil = performance.now() + 180;
   const point = onStage(event.clientX, event.clientY);
   if (!pointInside(point.x, point.y, [0, 0, 100, 100])) return;
-  place(moving.item, { x: point.x + moving.offsetX, y: point.y + moving.offsetY });
+  place(moving.item, { x: point.x + moving.offsetX, y: point.y + moving.offsetY }, { pointer: point });
 }
 
 function keyboardDrop(event) {
@@ -369,6 +505,12 @@ function keyboardDrop(event) {
   if (mode === "clues" && solved()) return;
   const key = event.target.closest(".placed")?.dataset.key;
   const existing = currentBoard().pieces.find(piece => piece.key === key);
+  const sizeKeys = { "+": 10, "=": 10, "-": -10 };
+  if (mode === "build" && sizeKeys[event.key] && (existing || selectedPiece())) {
+    event.preventDefault();
+    resizePiece(existing || selectedPiece(), sizeKeys[event.key], Boolean(existing));
+    return;
+  }
   if (event.key === "Delete" && (existing || selection?.key)) {
     event.preventDefault();
     removePiece(existing?.key ?? selection.key);
@@ -381,15 +523,15 @@ function keyboardDrop(event) {
     const step = event.shiftKey ? 4 : 1.25;
     const origin = existing || keyboardPoint;
     const next = { x: origin.x + dx * step, y: origin.y + dy * step };
-    if (existing) place(existing, next, true);
+    if (existing) place(existing, next, { keepFocus: true, nudge: true });
     else {
-      keyboardPoint = fitPoint(byId.get(selection.type), next);
+      keyboardPoint = fitPoint(geometry(selectedPiece() ?? selection), next);
       updateCursor();
     }
   }
   if (event.target === ui.house && selection && (event.key === "Enter" || event.key === " ")) {
     event.preventDefault();
-    place(selection, keyboardPoint, true);
+    place(selection, keyboardPoint, { keepFocus: true });
   }
 }
 
@@ -464,6 +606,7 @@ document.querySelector(".mode-switch").addEventListener("click", event => {
   clearDrag();
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   mode = button.dataset.mode;
+  ui.tray.scrollTop = 0;
   setSelection(null);
   shownHint = null;
   render();
@@ -474,6 +617,7 @@ ui.filters.addEventListener("click", event => {
   const button = event.target.closest("[data-filter]");
   if (!button) return;
   filter = button.dataset.filter;
+  ui.tray.scrollTop = 0;
   setSelection(null);
   render();
 });
@@ -498,7 +642,7 @@ ui.house.addEventListener("click", event => {
   const button = event.target.closest(".placed[data-key]");
   if (event.detail === 0 && button) {
     select({ type: button.dataset.type, key: button.dataset.key }, true);
-  } else if (selection && (!button || selection.key !== button.dataset.key)) {
+  } else if (selection && (!button || selection.fromTray)) {
     place(selection, onStage(event.clientX, event.clientY));
   } else if (button) {
     select({ type: button.dataset.type, key: button.dataset.key });
@@ -515,6 +659,11 @@ window.addEventListener("pointercancel", event => {
 });
 
 ui.remove.addEventListener("click", () => removePiece(selection?.key));
+ui.smaller.addEventListener("click", () => resizePiece(selectedPiece(), -10));
+ui.larger.addEventListener("click", () => resizePiece(selectedPiece(), 10));
+ui["bring-front"].addEventListener("click", () => moveLayer("front"));
+ui["send-back"].addEventListener("click", () => moveLayer("back"));
+ui.pose.addEventListener("click", changePose);
 ui.reset.addEventListener("click", () => {
   if (!currentBoard().pieces.length) return;
   updatePieces([]);

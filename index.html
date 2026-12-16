@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#e9f4ed">
   <title>Gingerbread House · ШКОАЛА</title>
   <link rel="icon" type="image/webp" href="assets/pieces/house-icon.webp">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="pieces.js"></script>
-  <script defer src="game.js"></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script defer src="pieces.js?v=2"></script>
+  <script defer src="game.js?v=2"></script>
 </head>
 <body>
   <header class="masthead">
@@ -56,6 +56,21 @@
         <button type="button" id="listen" class="quiet-button listen-button" hidden>Listen</button>
       </div>
       <p id="play-help" class="play-help">Drag a piece into the house, or tap a piece and then tap a spot.</p>
+      <section id="piece-tools" class="piece-tools" aria-labelledby="selected-name" hidden>
+        <div class="piece-tools-top">
+          <h3 id="selected-name"></h3>
+          <div class="size-controls" role="group" aria-label="Piece size">
+            <button type="button" id="smaller" class="quiet-button" aria-label="Make smaller" title="Make smaller (−)">−</button>
+            <output id="size-readout" aria-label="Current size">100%</output>
+            <button type="button" id="larger" class="quiet-button" aria-label="Make larger" title="Make larger (+)">+</button>
+          </div>
+        </div>
+        <div class="piece-actions">
+          <button type="button" id="bring-front" class="quiet-button">To front</button>
+          <button type="button" id="send-back" class="quiet-button">To back</button>
+          <button type="button" id="pose" class="quiet-button" hidden>Sit</button>
+        </div>
+      </section>
       <div id="filters" class="filters" aria-label="Filter pieces">
         <button type="button" data-filter="furniture" aria-pressed="true">Furniture</button>
         <button type="button" data-filter="decor" aria-pressed="false">Decor</button>
@@ -68,7 +83,7 @@
         <button type="button" id="hint" class="quiet-button">Show a hint</button>
         <button type="button" id="check" class="primary-button">Check</button>
       </div>
-      <p id="speaking" class="speaking"><strong>Show and tell</strong> I’ve got a rug. The rug is in front of the couch.</p>
+      <p id="speaking" class="speaking"><strong>Show and tell</strong> There is a rug in front of the couch. There are two plates on the table.</p>
     </aside>
   </main>
   <div id="drag-ghost" class="drag-ghost" hidden></div>

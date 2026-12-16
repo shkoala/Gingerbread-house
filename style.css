@@ -140,7 +140,7 @@ h1 {
 }
 .room-upstairs { left: 9%; top: 24%; }
 .room-dining { left: 9%; top: 59.6%; }
-.room-living { left: 53.1%; top: 59.6%; }
+.room-living { left: 59%; top: 59.6%; }
 .placed-pieces { position: absolute; inset: 0; pointer-events: none; }
 .placed {
   position: absolute;
@@ -219,6 +219,20 @@ h1 {
 .pantry h2 { font: 700 1.55rem/1.1 Fraunces, Georgia, serif; letter-spacing: -.035em; }
 .round-status { margin-bottom: 6px; color: var(--pine); font-weight: 900; font-size: .77rem; }
 .play-help { color: var(--muted); font-size: .92rem; line-height: 1.36; margin-top: 10px; }
+.piece-tools {
+  margin-top: 12px;
+  padding: 8px;
+  background: #edf6ef;
+  border: 1px solid #d5e6da;
+  border-radius: 12px;
+}
+.piece-tools-top, .size-controls, .piece-actions { display: flex; align-items: center; gap: 5px; }
+.piece-tools-top { justify-content: space-between; gap: 9px; }
+.piece-tools h3 { margin: 0; font-size: .91rem; line-height: 1.2; text-transform: capitalize; }
+.size-controls button { min-width: 38px; padding-inline: 8px; font-size: 1.12rem; }
+.size-controls output { min-width: 3.35em; font-size: .78rem; text-align: center; color: var(--pine-dark); }
+.piece-actions { margin-top: 5px; flex-wrap: wrap; }
+.piece-actions button { padding-inline: 8px; font-size: .77rem; }
 .filters { flex-wrap: wrap; margin: 12px -5px 12px; }
 .filters button { min-height: 32px; padding: 4px 8px; font-size: .79rem; }
 .filters button[aria-pressed="true"] { background: var(--mint); color: var(--pine-dark); }
@@ -315,6 +329,7 @@ h1 {
 
 @media (min-width: 1000px) {
   .pantry { position: sticky; top: 12px; }
+  .piece-tools:not([hidden]) ~ .tray { max-height: min(337px, 39vh); }
 }
 @media (max-width: 900px) and (min-width: 751px) {
   .workspace { grid-template-columns: minmax(0, 1fr) 260px; gap: 12px; }

@@ -2,9 +2,9 @@ const PIECES = [
   {"id": "table", "name": "table", "category": "furniture", "width": 24, "layer": "standing", "ratio": 1.4011},
   {"id": "chair-gold", "name": "yellow chair", "category": "furniture", "width": 8.5, "layer": "standing", "ratio": 0.5386},
   {"id": "chair-rose", "name": "red chair", "category": "furniture", "width": 8.5, "layer": "standing", "ratio": 0.5634},
-  {"id": "stairs", "name": "stairs", "category": "furniture", "width": 24, "layer": "standing", "ratio": 0.9471},
+  {"id": "stairs", "name": "stairs", "category": "furniture", "width": 14.5, "layer": "standing", "ratio": 0.5298},
   {"id": "couch", "name": "couch", "category": "furniture", "width": 22, "layer": "standing", "ratio": 1.4079},
-  {"id": "bed", "name": "bed", "category": "furniture", "width": 20.5, "layer": "standing", "ratio": 1.0481},
+  {"id": "bed", "name": "bed", "category": "furniture", "width": 20.5, "layer": "standing", "ratio": 1.1507},
   {"id": "fireplace", "name": "fireplace", "category": "furniture", "width": 16, "layer": "standing", "ratio": 1.3072},
   {"id": "rug", "name": "rug", "category": "decor", "width": 18, "layer": "floor", "ratio": 3.4557},
   {"id": "plant", "name": "plant", "category": "decor", "width": 8.5, "layer": "small", "ratio": 0.801},
@@ -26,5 +26,5 @@ const PIECES = [
   {"id": "logs", "name": "logs", "category": "little", "width": 6.3, "layer": "small", "ratio": 1.558},
   {"id": "bone", "name": "bone", "category": "little", "width": 5.3, "layer": "small", "ratio": 1.6622},
   {"id": "dog", "name": "dog", "category": "little", "width": 8.8, "layer": "small", "ratio": 1.0},
-  {"id": "girl", "name": "gingerbread girl", "category": "little", "width": 9.9, "layer": "standing", "ratio": 0.5783}
+  {"id": "girl", "name": "gingerbread girl", "category": "little", "width": 9.9, "layer": "standing", "ratio": 0.5783, "sitting": {"id": "girl-seated", "width": 9.05, "ratio": 0.5595}}
 ];
