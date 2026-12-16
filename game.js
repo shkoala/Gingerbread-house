@@ -7,6 +7,8 @@ const defaultSize = 100;
 const minSize = 60;
 const maxSize = 160;
 const tabletop = { x: 29, y: 70.1, radiusX: 11.9, radiusY: 5.7 };
+const livingRoomCouch = { type: "couch", x: 64.5, y: 87.6 };
+const couchHalfWidth = byId.get(livingRoomCouch.type).width / 2;
 const levels = [
   {
     title: "Tea time",
@@ -18,7 +20,7 @@ const levels = [
     clues: [
       { type: "mug", text: "There is a mug on the table.", surface: tabletop, hint: [32, 70] },
       { type: "plates", text: "There are two plates on the table.", surface: tabletop, hint: [24, 70] },
-      { type: "dog", text: "There is a dog under the table.", areas: [[23, 86, 35, 92]], hint: [29, groundFloor] },
+      { type: "dog", text: "There is a dog under the table.", areas: [[22.5, 85, 35.5, 93.6]], hint: [29, groundFloor] },
     ],
   },
   {
@@ -29,20 +31,29 @@ const levels = [
       { type: "stairs", x: 50, y: groundFloor },
     ],
     clues: [
-      { type: "teddy", text: "There is a teddy bear on the bed.", areas: [[23, 39, 39, 47.6]], hint: [31, 43.7] },
-      { type: "blocks", text: "There are three blocks next to the bed.", areas: [[12.8, 48, 19.8, 54], [42.5, 48, 54, 54]], hint: [46.5, upperFloor] },
+      { type: "teddy", text: "There is a teddy bear on the bed.", areas: [[22, 38, 40, 48.5]], hint: [31, 43.7] },
+      { type: "blocks", text: "There are three blocks next to the bed.", areas: [[11.7, 47.3, 20.5, 55.5], [42, 47.3, 55, 55.5]], hint: [46.5, upperFloor] },
     ],
   },
   {
     title: "Cosy evening",
     fixed: [
-      { type: "couch", x: 64.5, y: 87.6 },
+      livingRoomCouch,
       { type: "fireplace", x: 83.1, y: 89.8 },
     ],
     clues: [
-      { type: "logs", text: "There are some logs in the fireplace.", areas: [[80.5, 84.4, 85.7, 89.2]], hint: [83.1, 87.5] },
-      { type: "rug", text: "There is a rug in front of the couch.", areas: [[55.6, 89.2, 73.4, 93]], hint: [64.5, 90.4] },
-      { type: "lamp", text: "There is a lamp behind the couch.", areas: [[57.7, 81, 70.7, 85.7]], hint: [65, 84] },
+      { type: "logs", text: "There are some logs in the fireplace.", areas: [[79.9, 81, 86.3, 90.8]], hint: [83.1, 87.5] },
+      {
+        type: "rug",
+        text: "There is a rug in front of the couch.",
+        useCentre: true,
+        areas: [[
+          livingRoomCouch.x - couchHalfWidth, livingRoomCouch.y - 2.4,
+          livingRoomCouch.x + couchHalfWidth, groundFloor + 1.4,
+        ]],
+        hint: [livingRoomCouch.x, 92.4],
+      },
+      { type: "lamp", text: "There is a lamp behind the couch.", areas: [[55.5, 78.5, 73.5, 87]], hint: [65, 84] },
     ],
   },
 ];
@@ -62,12 +73,18 @@ const pieceHeight = piece => piece.width * 1.5 / piece.ratio;
 const pointInside = (x, y, area) => x >= area[0] && y >= area[1] && x <= area[2] && y <= area[3];
 const canSit = item => Boolean(byId.get(item?.type)?.sitting);
 
+function clueCentreOffset(clue) {
+  return clue.useCentre ? pieceHeight(geometry(clue)) / 2 : 0;
+}
+
 function matchesCluePosition(clue, point) {
+  // The centre of a rug locates it on the floor, even when its front edge overlaps the icing trim.
+  const y = point.y - clueCentreOffset(clue);
   if (clue.surface) {
-    const { x, y, radiusX, radiusY } = clue.surface;
-    return Math.hypot((point.x - x) / radiusX, (point.y - y) / radiusY) <= 1;
+    const surface = clue.surface;
+    return Math.hypot((point.x - surface.x) / surface.radiusX, (y - surface.y) / surface.radiusY) <= 1;
   }
-  return clue.areas.some(area => pointInside(point.x, point.y, area));
+  return clue.areas.some(area => pointInside(point.x, y, area));
 }
 
 function geometry(item) {
@@ -372,11 +389,13 @@ function updatePieces(pieces, nextSelection = null) {
 function snapPlacement(item, point, pointer = point) {
   if (mode === "clues") {
     const clue = currentLevel().clues.find(candidate => candidate.type === item.type);
-    if (clue?.surface) {
-      if (matchesCluePosition(clue, point)) return point;
-      if (matchesCluePosition(clue, pointer)) return pointer;
-    } else if (clue && matchesCluePosition(clue, point)) {
-      return { x: point.x, y: clue.hint[1] };
+    if (clue) {
+      const positions = [point, pointer];
+      if (clue.useCentre) positions.push({ x: pointer.x, y: pointer.y + clueCentreOffset(clue) });
+      const target = positions.find(position => matchesCluePosition(clue, position));
+      if (target) {
+        return clue.surface || clue.useCentre ? target : { x: target.x, y: clue.hint[1] };
+      }
     }
   } else {
     const layer = byId.get(item.type).layer;
