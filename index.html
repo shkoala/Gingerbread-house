@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e9f4ed">
+  <title>Gingerbread House · ШКОАЛА</title>
+  <link rel="icon" type="image/webp" href="assets/pieces/house-icon.webp">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="pieces.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="topline">
+      <a class="brand" href="https://vk.ru/abc_shkoala" target="_blank" rel="noopener noreferrer" aria-label="ШКОАЛА on VK">ШКОАЛА</a>
+    </div>
+    <div class="heading-row">
+      <h1>Gingerbread House</h1>
+      <nav class="mode-switch" aria-label="Game mode">
+        <button type="button" data-mode="build" aria-pressed="true">Build my house</button>
+        <button type="button" data-mode="clues" aria-pressed="false">Follow the clues</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="scene-column" aria-label="Play area">
+      <div class="scene-frame">
+        <div id="house" class="house" tabindex="0" role="group" aria-label="Gingerbread house. Select a piece, then tap a spot or use the arrow keys and Enter." aria-describedby="play-help">
+          <img class="house-art" src="assets/house.webp" alt="" width="1536" height="1024" draggable="false">
+          <span class="room room-upstairs" aria-hidden="true">Upstairs</span>
+          <span class="room room-dining" aria-hidden="true">Dining room</span>
+          <span class="room room-living" aria-hidden="true">Living room</span>
+          <div id="placed-pieces" class="placed-pieces"></div>
+          <div id="target-hint" class="target-hint" hidden></div>
+          <div id="drop-cursor" class="drop-cursor" hidden></div>
+        </div>
+      </div>
+      <div class="house-tools">
+        <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+        <div class="tool-buttons">
+          <button type="button" id="remove" class="quiet-button" hidden>Remove</button>
+          <button type="button" id="undo" class="quiet-button" disabled>Undo</button>
+          <button type="button" id="reset" class="quiet-button">Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="pantry" aria-labelledby="panel-title">
+      <div class="pantry-heading">
+        <div>
+          <p id="round-status" class="round-status" hidden></p>
+          <h2 id="panel-title">Cookie cupboard</h2>
+        </div>
+        <button type="button" id="listen" class="quiet-button listen-button" hidden>Listen</button>
+      </div>
+      <p id="play-help" class="play-help">Drag a piece into the house, or tap a piece and then tap a spot.</p>
+      <div id="filters" class="filters" aria-label="Filter pieces">
+        <button type="button" data-filter="furniture" aria-pressed="true">Furniture</button>
+        <button type="button" data-filter="decor" aria-pressed="false">Decor</button>
+        <button type="button" data-filter="little" aria-pressed="false">Little things</button>
+        <button type="button" data-filter="all" aria-pressed="false">All</button>
+      </div>
+      <ol id="clue-list" class="clue-list" hidden></ol>
+      <div id="tray" class="tray" aria-label="Pieces to place"></div>
+      <div id="round-actions" class="round-actions" hidden>
+        <button type="button" id="hint" class="quiet-button">Show a hint</button>
+        <button type="button" id="check" class="primary-button">Check</button>
+      </div>
+      <p id="speaking" class="speaking"><strong>Show and tell</strong> I’ve got a rug. The rug is in front of the couch.</p>
+    </aside>
+  </main>
+  <div id="drag-ghost" class="drag-ghost" hidden></div>
+  <noscript><p class="noscript">Turn on JavaScript to play Gingerbread House.</p></noscript>
+</body>
+</html>
